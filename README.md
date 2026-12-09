@@ -19,6 +19,7 @@ style-yourself/
 | --- | --- |
 | Hairstyle catalog | Kids, Adults, Men and Women categories, with filters for hair texture and a search box. |
 | AI try-on | Edits the customer's photo so only the hair changes. Uses Replicate first and falls back to Stability AI if Replicate fails or is not configured. |
+| Complete the look | After a preview, customers can add glasses (round, rectangle, browline, cat-eye, rimless), shades (aviators, wayfarers, round, oversized, sport wrap) and an outfit (casual to formal, with a separate set for Kids styles). |
 | 360° view | Generates left, back and right views from the front preview and shows them in a viewer you can drag, swipe, or play. |
 | TextureFit | Each account stores a hair texture (Straight, Wavy, Curly, Coily). It is added to every AI prompt and used for recommendations. |
 | Two-minute limit | Every AI job runs in the background and is stopped at 120 seconds (configurable). The page shows a live timer and progress bar. |
@@ -35,7 +36,8 @@ style-yourself/
 
 - **Front preview.** The default model is `black-forest-labs/flux-kontext-pro` on Replicate, an image-editing model that takes a photo and an instruction. The prompt asks it to change only the hairstyle and keep the face, skin tone, natural hair color, lighting and background. You can switch to any Replicate model that accepts `prompt` and `input_image` by changing `REPLICATE_MODEL`.
 - **Fallback.** If Replicate fails, the server calls Stability AI's search-and-replace endpoint, which finds the hair in the photo and replaces it.
-- **360° view.** These are three extra AI images (left, back, right) generated in parallel from the front preview. They are not a 3D model, so details can differ slightly between angles, and the app tells customers this. This feature needs Replicate, because Stability's endpoint cannot change the camera angle.
+- **Glasses, shades and outfits.** A second edit on the front preview adds the chosen eyewear and/or clothing while keeping the face and hair the same. This needs Replicate. The options and the exact wording sent to the AI live in `server/src/services/ai/looks.js`, so you can add or rename items there. Outfits come out best on photos that include the shoulders; on a tight face crop the model has little clothing to change.
+- **360° view.** These are three extra AI images (left, back, right) generated in parallel from the front preview, or from the look if glasses or an outfit were added. They are not a 3D model, so details can differ slightly between angles, and the app tells customers this. This feature needs Replicate, because Stability's endpoint cannot change the camera angle.
 - **Recommendations** are rule-based scoring, not machine learning.
 - **The two-minute limit is a hard stop, not a promise of speed.** How long a preview takes depends on the provider's load. The admin dashboard shows the real average time once previews start running.
 
@@ -75,7 +77,7 @@ cd server
 npm test
 ```
 
-The tests need MongoDB running (the Docker command above is enough). They cover sign-up and login, admin permissions, the catalog, recommendations, reviews, double-booking protection, AI jobs and caching, upload checks, Stripe webhook signatures, and stock limits.
+The tests need MongoDB running (the Docker command above is enough). They cover sign-up and login, admin permissions, the catalog, recommendations, reviews, double-booking protection, AI jobs and caching, glasses and outfit looks, upload checks, Stripe webhook signatures, and stock limits.
 
 ## Deploy to production
 
@@ -220,7 +222,8 @@ All routes start with `/api`. "User" means a logged-in customer; "admin" means a
 | `POST /appointments`, `GET /appointments/mine`, `PATCH /appointments/:id/cancel` | user | Booking |
 | `GET /appointments`, `PATCH /appointments/:id/status` | admin | Manage bookings |
 | `GET /reviews?hairstyle=` or `?stylist=`, `POST /reviews`, `DELETE /reviews/:id` | public, user | Reviews |
-| `GET /ai/status`, `POST /ai/jobs`, `GET /ai/jobs/:id`, `GET /ai/jobs` | user | Start and poll previews and 360° views |
+| `GET /ai/status`, `GET /ai/looks` | public | AI availability, and the glasses/shades/outfit options |
+| `POST /ai/jobs`, `GET /ai/jobs/:id`, `GET /ai/jobs` | user | Start and poll jobs. `type` is `preview`, `look` (send `eyewear` and/or `outfit`) or `angles` |
 | `GET /recommendations` | user | Ranked styles |
 | `GET /products`, `POST /checkout`, `GET /checkout/session/:id`, `GET /checkout/orders/mine` | public, user | Shop |
 | `POST /stripe/webhook` | Stripe | Payment events |
@@ -234,8 +237,8 @@ All routes start with `/api`. "User" means a logged-in customer; "admin" means a
 
 Tested in a development container:
 
-- 15 server integration tests pass against MongoDB 7.
-- A browser test with Playwright covered sign-up, recommendations, a demo-mode preview, the 360° viewer, a review, a booking, the cart, the admin dashboard with a photo upload, and the mobile menu.
+- 16 server integration tests pass against MongoDB 7.
+- A browser test with Playwright covered sign-up, recommendations, a demo-mode preview, adding shades and an outfit, a 360° view of that look, a review, a booking, the cart, the admin dashboard with a photo upload, and the mobile menu.
 - The BullMQ queue was run against a real Redis server.
 - The Replicate and Stability code was run against simulated responses that follow each provider's documented format, including the fallback path.
 - Stripe webhook signature checks were tested with Stripe's own test signature helper.
@@ -249,4 +252,4 @@ Not tested, because no real keys were available:
 
 Images (catalog photos and generated previews) are stored in MongoDB, so the app needs no separate file storage. The free Atlas tier has 512 MB of storage. A busy salon will fill that, so plan to move to a paid Atlas tier or to object storage such as S3 later.
 
-AI providers charge per image. A 360° view uses three extra image generations on top of the front preview. Check the current prices on each provider's pricing page before launch.
+AI providers charge per image. A look with glasses or an outfit is one extra image generation, and a 360° view is three more. Check the current prices on each provider's pricing page before launch.

@@ -123,7 +123,7 @@ export default function Profile() {
                 {previews.map((p) => (
                   <a key={p.id} href={assetUrl(p.results[0]?.url)} target="_blank" rel="noreferrer" className="block">
                     <img src={assetUrl(p.results[0]?.url)} alt={p.hairstyle?.name} className="aspect-square w-full rounded-lg object-cover" />
-                    <p className="mt-1 truncate text-xs text-gray-600">{p.hairstyle?.name}{p.type === "angles" ? " · 360°" : ""}</p>
+                    <p className="mt-1 truncate text-xs text-gray-600">{p.hairstyle?.name}{p.lookLabel ? ` + ${p.lookLabel}` : ""}{p.type === "angles" ? " · 360°" : ""}</p>
                   </a>
                 ))}
               </div>

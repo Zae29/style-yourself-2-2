@@ -3,6 +3,7 @@ import { toDataUrl } from "../../utils/dataUrl.js";
 import { replicateEdit } from "./replicate.js";
 import { stabilityReplaceHair } from "./stability.js";
 import { buildPreviewPrompt, buildStabilityPrompt, ANGLE_VIEWS, anglePrompt } from "./prompt.js";
+import { buildLookPrompt } from "./looks.js";
 
 export const aiStatus = () => ({
   replicate: Boolean(env.replicateToken),
@@ -87,6 +88,29 @@ export async function generateAngles({ front, signal, deadline }) {
     return outs;
   } catch (e) {
     throw new Error(e.name === "AbortError" ? "Angle views timed out" : e.message);
+  } finally {
+    t.done();
+  }
+}
+
+/**
+ * Add glasses, sunglasses and/or an outfit to a finished hairstyle preview.
+ * Needs Replicate: Stability's search-and-replace can swap clothing but cannot add glasses reliably.
+ */
+export async function generateLook({ front, eyewear, outfit, signal, deadline }) {
+  const status = aiStatus();
+  if (status.demo) return { ...front, provider: "demo" };
+  if (!status.replicate) throw new Error("Glasses and outfits need a Replicate API token on the server");
+  const t = withTimeout(Math.max(5000, deadline - Date.now()), signal);
+  try {
+    const out = await replicateEdit({
+      prompt: buildLookPrompt(eyewear, outfit),
+      imageDataUrl: toDataUrl(front.mime, front.buffer),
+      signal: t.signal,
+    });
+    return { ...out, provider: "replicate" };
+  } catch (e) {
+    throw new Error(e.name === "AbortError" ? "Look generation timed out" : e.message);
   } finally {
     t.done();
   }

@@ -4,7 +4,8 @@ import { env } from "../config/env.js";
 import AiJob from "../models/AiJob.js";
 import Hairstyle from "../models/Hairstyle.js";
 import { getImage, saveImage } from "./images.js";
-import { generatePreview, generateAngles } from "./ai/index.js";
+import { generatePreview, generateAngles, generateLook } from "./ai/index.js";
+import { findEyewear, findOutfit } from "./ai/looks.js";
 
 const QUEUE_NAME = "style-yourself-ai";
 let queue = null;
@@ -15,11 +16,15 @@ let connection = null;
 
 async function loadFront(job, selfie, hairstyle, signal, deadline) {
   // Reuse a finished front preview for the same photo, style and texture when one exists.
+  // Only hair-only jobs count: a "look" or a 360° view of a look starts with accessories added.
   const previous = await AiJob.findOne({
     user: job.user,
     selfieHash: job.selfieHash,
     hairstyle: job.hairstyle,
     hairTexture: job.hairTexture,
+    eyewear: null,
+    outfit: null,
+    type: { $in: ["preview", "angles"] },
     status: "done",
     _id: { $ne: job._id },
   }).sort({ createdAt: -1 });
@@ -28,6 +33,39 @@ async function loadFront(job, selfie, hairstyle, signal, deadline) {
     if (img) return { buffer: img.data, mime: img.mime, key: img.key, provider: previous.provider };
   }
   const out = await generatePreview({ selfie, hairstyle, texture: job.hairTexture, signal, deadline });
+  const saved = await saveImage({ buffer: out.buffer, mime: out.mime, kind: "result", owner: job.user });
+  return { ...out, key: saved.key };
+}
+
+const hasLook = (job) => Boolean(job.eyewear || job.outfit);
+
+/** Hairstyle preview with glasses/shades/outfit added. Reuses a finished look for the same choices. */
+async function loadLook(job, selfie, hairstyle, signal, deadline) {
+  const front = await loadFront(job, selfie, hairstyle, signal, deadline);
+  if (!hasLook(job)) return front;
+  const previous = await AiJob.findOne({
+    user: job.user,
+    selfieHash: job.selfieHash,
+    hairstyle: job.hairstyle,
+    hairTexture: job.hairTexture,
+    eyewear: job.eyewear,
+    outfit: job.outfit,
+    type: { $in: ["look", "angles"] },
+    status: "done",
+    _id: { $ne: job._id },
+  }).sort({ createdAt: -1 });
+  if (previous?.results?.[0]) {
+    const img = await getImage(previous.results[0].key);
+    if (img) return { buffer: img.data, mime: img.mime, key: img.key, provider: previous.provider };
+  }
+  const out = await generateLook({
+    front,
+    eyewear: findEyewear(job.eyewear),
+    outfit: findOutfit(job.outfit),
+    signal,
+    deadline,
+  });
+  if (out.provider === "demo") return { ...front, provider: "demo" };
   const saved = await saveImage({ buffer: out.buffer, mime: out.mime, kind: "result", owner: job.user });
   return { ...out, key: saved.key };
 }
@@ -51,8 +89,9 @@ export async function processJob(jobId) {
     const selfie = { buffer: selfieImg.data, mime: selfieImg.mime };
 
     const work = (async () => {
-      const front = await loadFront(job, selfie, hairstyle, ctrl.signal, deadline);
-      if (job.type === "preview") {
+      // For a look, and for a 360° view of a look, the base image already has the accessories.
+      const front = await loadLook(job, selfie, hairstyle, ctrl.signal, deadline);
+      if (job.type === "preview" || job.type === "look") {
         return { provider: front.provider, results: [{ key: front.key, label: "Front" }] };
       }
       const angles = await generateAngles({ front, signal: ctrl.signal, deadline });

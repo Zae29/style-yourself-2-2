@@ -22,7 +22,7 @@ export const ANGLE_VIEWS = [
 ];
 
 export const anglePrompt = (view) =>
-  `${view.prompt} Keep the hairstyle, hair texture, hair color, clothing and lighting identical. Photorealistic.`;
+  `${view.prompt} Keep the hairstyle, hair texture, hair color, any glasses or sunglasses, clothing and lighting identical. Photorealistic.`;
 
 /** What Stability's search-and-replace should look for and replace with. */
 export function buildStabilityPrompt(hairstyle, texture) {

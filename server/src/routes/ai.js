@@ -8,6 +8,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { aiLimiter } from "../middleware/rateLimits.js";
 import { aiStatus } from "../services/ai/index.js";
+import { EYEWEAR, OUTFITS, EYEWEAR_IDS, OUTFIT_IDS, lookLabel } from "../services/ai/looks.js";
 import { enqueue, expireStaleJob } from "../services/jobs.js";
 import { saveImage, sha256, imagePath } from "../services/images.js";
 import { parseImageDataUrl } from "../utils/dataUrl.js";
@@ -21,6 +22,9 @@ const shape = (j) => ({
   status: j.status,
   hairstyle: j.hairstyle?.name ? { id: String(j.hairstyle._id), name: j.hairstyle.name } : String(j.hairstyle),
   hairTexture: j.hairTexture,
+  eyewear: j.eyewear || null,
+  outfit: j.outfit || null,
+  lookLabel: lookLabel(j.eyewear, j.outfit) || null,
   provider: j.provider,
   error: j.error,
   results: (j.results || []).map((r) => ({ label: r.label, key: r.key, url: imagePath(r.key) })),
@@ -32,12 +36,24 @@ const shape = (j) => ({
 
 router.get("/status", (_req, res) => res.json({ ...aiStatus(), timeoutMs: env.aiTimeoutMs }));
 
-const createSchema = z.object({
-  type: z.enum(["preview", "angles"]).default("preview"),
-  hairstyleId: z.string().min(1, "Choose a hairstyle"),
-  image: z.string().min(1, "Upload a photo first"),
-  hairTexture: z.enum(TEXTURES).optional(),
-});
+// Glasses, sunglasses and outfits customers can add to a preview.
+router.get("/looks", (_req, res) =>
+  res.json({
+    eyewear: EYEWEAR.map(({ id, group, label }) => ({ id, group, label })),
+    outfits: OUTFITS.map(({ id, kids, label }) => ({ id, kids, label })),
+  })
+);
+
+const createSchema = z
+  .object({
+    type: z.enum(["preview", "look", "angles"]).default("preview"),
+    hairstyleId: z.string().min(1, "Choose a hairstyle"),
+    image: z.string().min(1, "Upload a photo first"),
+    hairTexture: z.enum(TEXTURES).optional(),
+    eyewear: z.enum(EYEWEAR_IDS, { message: "Unknown glasses option" }).nullable().optional(),
+    outfit: z.enum(OUTFIT_IDS, { message: "Unknown outfit option" }).nullable().optional(),
+  })
+  .refine((b) => b.type !== "look" || b.eyewear || b.outfit, "Choose glasses, shades or an outfit");
 
 router.post("/jobs", requireAuth, aiLimiter, validate(createSchema), async (req, res) => {
   const s = aiStatus();
@@ -50,7 +66,17 @@ router.post("/jobs", requireAuth, aiLimiter, validate(createSchema), async (req,
   const { buffer, mime } = parseImageDataUrl(req.body.image, 4 * 1024 * 1024);
   const hash = sha256(buffer);
   const hairTexture = req.body.hairTexture || req.user.hairTexture;
-  const key = { user: req.user._id, selfieHash: hash, hairstyle: hairstyle._id, hairTexture, type: req.body.type };
+  // Accessories only apply to looks and 360° views; a plain preview is always hair only.
+  const withLook = req.body.type !== "preview";
+  const key = {
+    user: req.user._id,
+    selfieHash: hash,
+    hairstyle: hairstyle._id,
+    hairTexture,
+    eyewear: withLook ? req.body.eyewear || null : null,
+    outfit: withLook ? req.body.outfit || null : null,
+    type: req.body.type,
+  };
 
   // Cache: same photo + style + texture already finished, or still running -> reuse it.
   const existing = await AiJob.findOne({ ...key, status: { $in: ["done", "queued", "processing"] } }).sort({ createdAt: -1 });

@@ -204,6 +204,68 @@ test("AI preview job runs (demo mode), is cached, and can be shared to the galle
   assert.equal(share.status, 400); // demo previews are not shareable
 });
 
+test("glasses, shades and outfits: options list, validation, look jobs and 360 of a look", async () => {
+  const opts = await request(app).get("/api/ai/looks");
+  assert.equal(opts.status, 200);
+  assert.ok(opts.body.eyewear.some((e) => e.group === "Shades"));
+  assert.ok(opts.body.eyewear.some((e) => e.group === "Glasses"));
+  assert.ok(opts.body.outfits.length > 5);
+
+  const none = await request(app).post("/api/ai/jobs").set(auth(ctx.token)).send({ type: "look", hairstyleId: ctx.style.id, image: JPEG });
+  assert.equal(none.status, 400);
+  const unknown = await request(app).post("/api/ai/jobs").set(auth(ctx.token)).send({ type: "look", hairstyleId: ctx.style.id, image: JPEG, eyewear: "monocle" });
+  assert.equal(unknown.status, 400);
+
+  const wait = async (id) => {
+    let j;
+    for (let i = 0; i < 40; i++) {
+      j = (await request(app).get(`/api/ai/jobs/${id}`).set(auth(ctx.token))).body;
+      if (j.status === "done" || j.status === "failed") return j;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return j;
+  };
+
+  const look = await request(app)
+    .post("/api/ai/jobs")
+    .set(auth(ctx.token))
+    .send({ type: "look", hairstyleId: ctx.style.id, image: JPEG, eyewear: "aviator-shades", outfit: "denim-jacket" });
+  assert.equal(look.status, 202);
+  const done = await wait(look.body.id);
+  assert.equal(done.status, "done", done.error);
+  assert.equal(done.eyewear, "aviator-shades");
+  assert.equal(done.lookLabel, "Aviators + Denim jacket");
+
+  const again = await request(app)
+    .post("/api/ai/jobs")
+    .set(auth(ctx.token))
+    .send({ type: "look", hairstyleId: ctx.style.id, image: JPEG, eyewear: "aviator-shades", outfit: "denim-jacket" });
+  assert.equal(again.body.cached, true);
+
+  const other = await request(app)
+    .post("/api/ai/jobs")
+    .set(auth(ctx.token))
+    .send({ type: "look", hairstyleId: ctx.style.id, image: JPEG, eyewear: "round-glasses" });
+  assert.notEqual(other.body.id, look.body.id); // different choices are a new job
+
+  const spin = await request(app)
+    .post("/api/ai/jobs")
+    .set(auth(ctx.token))
+    .send({ type: "angles", hairstyleId: ctx.style.id, image: JPEG, eyewear: "aviator-shades", outfit: "denim-jacket" });
+  const spun = await wait(spin.body.id);
+  assert.equal(spun.status, "done", spun.error);
+  assert.equal(spun.results.length, 4);
+  assert.equal(spun.lookLabel, "Aviators + Denim jacket");
+
+  // A plain preview ignores accessory fields
+  const plain = await request(app)
+    .post("/api/ai/jobs")
+    .set(auth(ctx.token))
+    .send({ hairstyleId: ctx.style.id, image: JPEG, eyewear: "aviator-shades" });
+  assert.equal(plain.body.eyewear, null);
+  assert.equal(plain.body.cached, true);
+});
+
 test("bad uploads are rejected", async () => {
   const r = await request(app).post("/api/ai/jobs").set(auth(ctx.token)).send({ hairstyleId: ctx.style.id, image: "data:image/jpeg;base64,aGVsbG8=" });
   assert.equal(r.status, 400);
