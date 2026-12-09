@@ -1,0 +1,12 @@
+# Local development databases: `docker compose up -d`
+# Then run the API with `cd server && npm run dev` and the site with `cd client && npm run dev`.
+services:
+  mongo:
+    image: mongo:7
+    ports: ["27017:27017"]
+    volumes: [mongo-data:/data/db]
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+volumes:
+  mongo-data:
