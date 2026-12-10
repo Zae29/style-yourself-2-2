@@ -4,13 +4,15 @@ Clean cuts. Consistent quality. Every time.
 
 Style Yourself is a salon web app. Customers upload a photo, preview a hairstyle on themselves with their own hair texture, look at the result from four angles, book a stylist, leave reviews, and buy hair care products. Salon staff manage everything from an admin dashboard.
 
+This repository is complete on its own. It holds the website and the API, and both run together as one Render service on one address, with their own database and admin account. Nothing here depends on another repository.
+
 ```
-style-yourself/
-├── client/   React 18, Vite, Tailwind CSS, React Router   -> deploy to Vercel
-├── server/   Node.js 22, Express 5, MongoDB (Mongoose)     -> deploy to Render
-├── render.yaml            Render blueprint for the API
+├── client/   Website: React 18, Vite, Tailwind CSS, React Router
+├── server/   API: Node.js 22, Express 5, MongoDB (Mongoose). Also hosts the built website.
+├── render.yaml            Render blueprint: builds the website, then starts the API
+├── Dockerfile             The same app as one container image, for hosts other than Render
 ├── docker-compose.yml     Local MongoDB and Redis
-└── .github/workflows/     CI: server tests and client build
+└── .github/workflows/     CI: server tests and website build
 ```
 
 ## Features
@@ -75,6 +77,8 @@ npm run dev
 
 Open http://localhost:5173 and log in with the admin email and password from `server/.env`.
 
+To run it the way Render does, with the website and API on one address, build the website with `cd client && npm run build`, then start the server with `cd server && npm start` and open http://localhost:8080.
+
 ### Tests
 
 ```bash
@@ -86,79 +90,78 @@ The tests need MongoDB running (the Docker command above is enough). They cover 
 
 ## Deploy to production
 
+The whole app deploys as one Render service. Render builds the website, starts the API, and the API serves the website, so customers use a single address such as `https://style-yourself.onrender.com`.
+
+If you run more than one copy of this app (for example a second repository for another location), each copy needs its own database, its own Render service and its own Stripe webhook. They can share the same Replicate token. Customers, bookings and styles are not shared between copies.
+
 You will create accounts on these services. All of them have free or test tiers you can start with.
 
 | Service | Used for | Where to get the value |
 | --- | --- | --- |
 | MongoDB Atlas | Database | Atlas > Database > Connect > Drivers |
-| Render | API server | render.com |
-| Vercel | Website | vercel.com |
-| Replicate | AI previews and 360° views | replicate.com/account/api-tokens |
+| Render | Hosts the app | render.com |
+| Replicate | AI previews and 360° views (charged per image) | replicate.com/account/api-tokens |
 | Stability AI | Backup AI previews (optional) | platform.stability.ai/account/keys |
 | Stripe | Shop payments | dashboard.stripe.com > Developers > API keys |
 | Redis (optional) | Background job queue | Render Key Value, Upstash, or Redis Cloud |
 
-### 1. Put the code on GitHub
-
-Create an empty repository on GitHub, then from the `style-yourself` folder:
-
-```bash
-git init
-git add .
-git commit -m "Style Yourself"
-git branch -M main
-git remote add origin https://github.com/YOUR-USERNAME/style-yourself.git
-git push -u origin main
-```
-
-The `.gitignore` file keeps your `.env` files out of GitHub.
-
-### 2. Create the database
+### 1. Create the database
 
 1. In MongoDB Atlas, create a free cluster.
 2. Under Database Access, add a user with a strong password.
 3. Under Network Access, allow `0.0.0.0/0`. Render's free plan does not have a fixed IP address, so this is needed. The database password protects it.
-4. Copy the connection string, put your password in it, and add `/styleyourself` before the `?`. Example: `mongodb+srv://user:PASSWORD@cluster0.xxxx.mongodb.net/styleyourself?retryWrites=true&w=majority`
+4. Copy the connection string, put your password in it, and add a database name before the `?`. Example: `mongodb+srv://user:PASSWORD@cluster0.xxxx.mongodb.net/styleyourself?retryWrites=true&w=majority`. A second copy of the app must use a different database name, such as `styleyourself2`.
 
-### 3. Deploy the API on Render
+### 2. Get your keys
 
-1. In Render, choose New > Blueprint and select your repository. Render reads `render.yaml`.
+- Replicate: Account > API tokens.
+- Stripe: Developers > API keys, in test mode. Copy the secret key that starts with `sk_test_`.
+
+### 3. Deploy on Render
+
+1. In Render, choose New > Blueprint, connect GitHub, and select this repository. Render reads `render.yaml`.
 2. Fill in the values it asks for:
    - `MONGO_URI`: the Atlas connection string.
-   - `CORS_ORIGIN` and `CLIENT_URL`: your Vercel address, such as `https://style-yourself.vercel.app`. You can enter a placeholder now and correct it after step 4.
    - `ADMIN_EMAIL` and `ADMIN_PASSWORD`: the first admin account. It is created automatically the first time the server starts.
    - `REPLICATE_API_TOKEN` and, optionally, `STABILITY_API_KEY`.
-   - `STRIPE_SECRET_KEY`: start with your `sk_test_...` key.
+   - `STRIPE_SECRET_KEY`: your `sk_test_...` key.
    - `STRIPE_WEBHOOK_SECRET`: leave it empty for now and fill it in during step 5.
    - `REDIS_URL`: leave it empty to run AI jobs inside the web server, or paste a Redis URL.
-3. Render creates `JWT_SECRET` for you.
-4. After the deploy, open `https://YOUR-API.onrender.com/api/health`. It should show `{"status":"ok","database":"connected"}`.
+3. Click Apply. Render creates `JWT_SECRET` for you. The first build takes a few minutes because it builds the website too.
+4. Open your service address, such as `https://style-yourself.onrender.com`. You should see the home page. `/api/health` should show `{"status":"ok","database":"connected"}`. If not, check the Logs tab. The most common cause is a mistake in `MONGO_URI`.
 
-To add the starter stylists, hairstyles and products, run the seed once from your computer against the production database:
+You do not need to set `CORS_ORIGIN` or `CLIENT_URL` on Render. Both default to the service's own address. Set them only if you add your own domain (step 7).
+
+### 4. Add the starter catalog
+
+The database starts empty. The seed script adds starter stylists, hairstyles, products and the 22 barbershop reference cuts. It only adds what is missing, so it is safe to run again.
+
+From the Render Shell tab, if your plan has one:
 
 ```bash
-cd server
+cd server && npm run seed
+```
+
+Or from your computer, with Node.js 22 installed, inside this repository's `server` folder:
+
+```bash
+npm install
+```
+
+```bash
 MONGO_URI="your-atlas-connection-string" npm run seed
 ```
 
-Or add everything yourself in the admin dashboard.
+On Windows PowerShell, run `$env:MONGO_URI="your-atlas-connection-string"` first and then `npm run seed`.
 
-Render's free plan puts the server to sleep after about 15 minutes without traffic, and the first request after that is slow. Use a paid instance for a real salon.
+Then log in as admin, open Admin > Hairstyles, set real prices for the reference cuts (they start at 0), and upload your own photos.
 
-### 4. Deploy the website on Vercel
-
-1. In Vercel, choose Add New > Project and import the repository.
-2. Set Root Directory to `client`. Vercel detects Vite.
-3. Add the environment variable `VITE_API_URL` with your Render URL, such as `https://style-yourself-api.onrender.com`, with no trailing slash.
-4. Deploy. `client/vercel.json` makes page refreshes work on every route.
-5. Go back to Render and set `CORS_ORIGIN` and `CLIENT_URL` to the exact Vercel URL, then redeploy the API.
-
-If you use a custom domain, put it in `CORS_ORIGIN` and `CLIENT_URL`. `CORS_ORIGIN` accepts more than one address separated by commas.
+Render's free plan puts the server to sleep after about 15 minutes without traffic, and the first visit after that is slow. Use a paid instance for a real salon.
 
 ### 5. Connect Stripe
 
 1. In Stripe, go to Developers > Webhooks > Add endpoint.
-2. Endpoint URL: `https://YOUR-API.onrender.com/api/stripe/webhook`
+2. Endpoint URL: `https://YOUR-SERVICE.onrender.com/api/stripe/webhook`
 3. Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`
 4. Copy the signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET` on Render.
 5. Test a purchase with card `4242 4242 4242 4242`, any future date, and any CVC.
@@ -169,10 +172,19 @@ The success page also checks the payment directly with Stripe, so orders still s
 ### 6. Check the live site
 
 - Register a customer account and pick a hair texture.
-- Open a style, upload a photo, and run a preview, then the 360° view.
+- Swipe on Discover, then check the "For you" page and today's look.
+- Open a style, upload a photo, and run a preview, then add glasses or an outfit and open the 360° view.
 - Book an appointment, then confirm it in Admin > Appointments.
 - Buy a product with the Stripe test card.
 - Share a preview, then approve it in Admin > Gallery.
+
+### 7. Your own domain (optional)
+
+In Render, open the service > Settings > Custom Domains and follow the steps. Then set `CLIENT_URL` to the new address, so Stripe sends customers back to it, and update the Stripe webhook URL.
+
+### Other hosts
+
+The `Dockerfile` at the top of this repository builds the website and the API into one image. It runs on any host that runs containers, such as Railway, Fly.io or a VPS. Set the same environment variables as on Render, plus `CLIENT_URL` and `CORS_ORIGIN` with the site's address.
 
 ## Environment variables
 
@@ -182,8 +194,8 @@ The success page also checks the payment directly with Stripe, so orders still s
 | --- | --- | --- |
 | `MONGO_URI` | yes | MongoDB connection string |
 | `JWT_SECRET` | yes | At least 32 characters in production |
-| `CORS_ORIGIN` | yes | Website address(es), comma separated |
-| `CLIENT_URL` | yes | Website address, used for Stripe redirects |
+| `CORS_ORIGIN` | no | Extra website addresses allowed to call the API, comma separated. Only needed if a website on a different address uses this API. |
+| `CLIENT_URL` | no on Render | Website address, used for Stripe redirects. Defaults to the Render address. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first run | Creates the first admin |
 | `REPLICATE_API_TOKEN` | for AI | Front previews and 360° views |
 | `REPLICATE_MODEL` | no | Default `black-forest-labs/flux-kontext-pro` |
@@ -200,7 +212,7 @@ The success page also checks the payment directly with Stripe, so orders still s
 
 | Name | Notes |
 | --- | --- |
-| `VITE_API_URL` | API address with no trailing slash |
+| `VITE_API_URL` | Leave unset in production. Only needed when the website runs on a different address from the API. |
 
 ## Security and privacy
 
@@ -246,18 +258,19 @@ All routes start with `/api`. "User" means a logged-in customer; "admin" means a
 
 Tested in a development container:
 
-- 17 server integration tests pass against MongoDB 7.
+- 19 server tests pass against MongoDB 7.
+- Render's build command was run on a clean copy of the repository in production mode, and the built app was started on one address. The browser test below ran against that copy.
 - A browser test with Playwright covered sign-up, swiping (drag, keys, save, undo), recommendations, today's look, a demo-mode preview, adding shades and an outfit, a 360° view of that look, a review, a booking, the cart, the admin dashboard with a photo upload, and the mobile menu.
 - The BullMQ queue was run against a real Redis server.
 - The Replicate and Stability code was run against simulated responses that follow each provider's documented format, including the fallback path.
 - Stripe webhook signature checks were tested with Stripe's own test signature helper.
 - `npm audit` reports no known vulnerabilities in either package.
 
-Not tested, because no real keys were available:
+Not tested:
 
-- Live calls to Replicate, Stability AI and Stripe. Run the checklist in step 6 after you add your keys.
+- Live calls to Replicate, Stability AI and Stripe, because no real keys were available. Run the checklist in step 6 after you add your keys.
 - How good the AI previews look and how long they take on real photos.
-- Building the server Docker image. The Dockerfile is optional; Render uses `render.yaml` and runs Node directly.
+- Building the Docker image. The test container could not download packages inside a Docker build. The Dockerfile is optional; Render uses `render.yaml` and runs Node directly.
 
 Images (catalog photos and generated previews) are stored in MongoDB, so the app needs no separate file storage. The free Atlas tier has 512 MB of storage. A busy salon will fill that, so plan to move to a paid Atlas tier or to object storage such as S3 later.
 

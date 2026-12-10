@@ -1,12 +1,12 @@
-# Render Blueprint for the API. In Render: New > Blueprint > pick this repo.
-# Values marked sync: false are entered in the Render dashboard during setup.
+# Render Blueprint for the whole app: the API and the website run as one service on one address.
+# In Render: New > Blueprint > pick this repo. Values marked sync: false are entered during setup.
 services:
   - type: web
-    name: style-yourself-api
+    name: style-yourself
     runtime: node
-    rootDir: server
-    buildCommand: npm ci --omit=dev
-    startCommand: npm start
+    # Build the website first (it needs its dev tools), then install the API.
+    buildCommand: cd client && npm ci --include=dev && npm run build && cd ../server && npm ci --omit=dev
+    startCommand: cd server && npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
@@ -16,10 +16,6 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: MONGO_URI
-        sync: false
-      - key: CORS_ORIGIN
-        sync: false
-      - key: CLIENT_URL
         sync: false
       - key: ADMIN_EMAIL
         sync: false

@@ -2,6 +2,9 @@ import "dotenv/config";
 
 const bool = (v, d = false) => (v === undefined || v === "" ? d : ["1", "true", "yes"].includes(String(v).toLowerCase()));
 
+// Render sets RENDER_EXTERNAL_URL to the service's public address.
+const selfUrl = (process.env.RENDER_EXTERNAL_URL || "").replace(/\/$/, "");
+
 export const env = {
   nodeEnv: process.env.NODE_ENV || "development",
   isProd: process.env.NODE_ENV === "production",
@@ -9,11 +12,12 @@ export const env = {
   port: Number(process.env.PORT) || 8080,
   mongoUri: process.env.MONGO_URI || "",
   jwtSecret: process.env.JWT_SECRET || "",
-  corsOrigins: (process.env.CORS_ORIGIN || "http://localhost:5173")
+  corsOrigins: [process.env.CORS_ORIGIN || "http://localhost:5173", selfUrl]
+    .join(",")
     .split(",")
     .map((s) => s.trim().replace(/\/$/, ""))
     .filter(Boolean),
-  clientUrl: (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, ""),
+  clientUrl: (process.env.CLIENT_URL || selfUrl || "http://localhost:5173").replace(/\/$/, ""),
   adminEmail: process.env.ADMIN_EMAIL || "",
   adminPassword: process.env.ADMIN_PASSWORD || "",
   replicateToken: process.env.REPLICATE_API_TOKEN || "",

@@ -1,6 +1,8 @@
 import axios from "axios";
 
-export const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8080").replace(/\/$/, "");
+// In production the server hosts this website, so the API is on the same address ("").
+// In development the API runs separately on port 8080. VITE_API_URL overrides both.
+export const API_URL = (import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? "http://localhost:8080" : "")).replace(/\/$/, "");
 const TOKEN_KEY = "sy_token";
 
 export const tokenStore = {

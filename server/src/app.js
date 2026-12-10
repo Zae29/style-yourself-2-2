@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -20,13 +23,26 @@ import recommendationRoutes from "./routes/recommendations.js";
 import adminRoutes from "./routes/admin.js";
 import discoverRoutes from "./routes/discover.js";
 
+const DEFAULT_SITE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../client/dist");
+
 export function createApp() {
+  // The built website (client/dist). When it exists, this server hosts the whole app on one address.
+  const siteDir = path.resolve(process.env.CLIENT_DIST || DEFAULT_SITE_DIR);
+  const siteIndex = path.join(siteDir, "index.html");
+  const hasSite = fs.existsSync(siteIndex);
+
   const app = express();
   app.set("trust proxy", 1); // Render, Railway and most hosts sit behind one proxy
   app.disable("x-powered-by");
 
-  // Images are loaded by the frontend from another origin, so allow cross-origin reads.
-  app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
+  // Images may also be loaded by a website on another origin, so allow cross-origin reads.
+  // blob: is needed for photo resizing in the browser before upload.
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+      contentSecurityPolicy: { directives: { "img-src": ["'self'", "data:", "blob:"] } },
+    })
+  );
   app.use(
     cors({
       origin(origin, cb) {
@@ -41,7 +57,7 @@ export function createApp() {
 
   app.use(express.json({ limit: "8mb" }));
 
-  app.get("/", (_req, res) => res.json({ name: "Style Yourself API", status: "ok" }));
+  if (!hasSite) app.get("/", (_req, res) => res.json({ name: "Style Yourself API", status: "ok" }));
   app.get("/api/health", (_req, res) => {
     const db = mongoose.connection.readyState === 1;
     res.status(db ? 200 : 503).json({ status: db ? "ok" : "degraded", database: db ? "connected" : "disconnected" });
@@ -61,6 +77,21 @@ export function createApp() {
   app.use("/api/recommendations", recommendationRoutes);
   app.use("/api/admin", adminRoutes);
   app.use("/api/discover", discoverRoutes);
+
+  app.use("/api", notFoundHandler);
+
+  if (hasSite) {
+    // File names under /assets change with every build, so they can be cached for a year.
+    app.use("/assets", express.static(path.join(siteDir, "assets"), { immutable: true, maxAge: "1y" }));
+    app.use("/assets", notFoundHandler);
+    app.use(express.static(siteDir, { index: false, maxAge: "1h" }));
+    // Every other page address is a React route: send the app and let it show the page.
+    app.use((req, res, next) => {
+      if (req.method !== "GET" && req.method !== "HEAD") return next();
+      res.set("Cache-Control", "no-cache");
+      res.sendFile(siteIndex);
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
