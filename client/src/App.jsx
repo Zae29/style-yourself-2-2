@@ -14,6 +14,7 @@ import Cart from "./pages/Cart.jsx";
 import CheckoutSuccess from "./pages/CheckoutSuccess.jsx";
 import Gallery, { GalleryPost } from "./pages/Gallery.jsx";
 import Recommendations from "./pages/Recommendations.jsx";
+import Discover from "./pages/Discover.jsx";
 import Login, { Register } from "./pages/Login.jsx";
 import Profile from "./pages/Profile.jsx";
 import AdminDashboard from "./pages/admin/AdminDashboard.jsx";
@@ -47,6 +48,7 @@ export default function App() {
           <Route path="/checkout/success" element={auth(<CheckoutSuccess />)} />
           <Route path="/gallery" element={<Gallery />} />
           <Route path="/gallery/:id" element={<GalleryPost />} />
+          <Route path="/discover" element={auth(<Discover />)} />
           <Route path="/for-you" element={auth(<Recommendations />)} />
           <Route path="/profile" element={auth(<Profile />)} />
           <Route path="/login" element={<Login />} />

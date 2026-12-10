@@ -24,7 +24,11 @@ style-yourself/
 | TextureFit | Each account stores a hair texture (Straight, Wavy, Curly, Coily). It is added to every AI prompt and used for recommendations. |
 | Two-minute limit | Every AI job runs in the background and is stopped at 120 seconds (configurable). The page shows a live timer and progress bar. |
 | Result caching | The same photo, style and texture returns the earlier result instead of paying for a new one. |
-| Recommendations | The "For you" page ranks styles by texture match, face shape, saved styles and customer ratings. |
+| Discover (swipe) | Customers swipe through styles one card at a time: right to like, left to pass, up to save. Buttons and arrow keys work too, and the last swipe can be undone. |
+| Taste matching | Every like, pass, save and finished preview teaches the app what the customer leans toward (category, texture, face shape, upkeep, price and stylist). Each card shows a match percentage and short reasons. |
+| Recommendations | The "For you" page ranks styles by hair texture, face shape, ratings and what the customer has liked. Passed styles are left out. |
+| Today's look | A daily pick on the "For you" page: one easy-upkeep style from the customer's top matches, plus eyewear and an outfit based on what they have tried before. It stays the same all day and changes the next day. |
+| Barbershop reference cuts | 22 men's cuts (fades, tapers, waves, crops, quiffs, pompadours and more) taken from the salon's two haircut charts. `npm run seed` adds any that are missing. |
 | Booking | Shows each stylist's open time slots. The database refuses two active bookings for the same stylist, date and time. |
 | Ratings and reviews | One review per customer per hairstyle or stylist. Averages update automatically. |
 | Stylist profiles | Bio, specialties, working hours, styles they offer, and reviews. |
@@ -38,7 +42,8 @@ style-yourself/
 - **Fallback.** If Replicate fails, the server calls Stability AI's search-and-replace endpoint, which finds the hair in the photo and replaces it.
 - **Glasses, shades and outfits.** A second edit on the front preview adds the chosen eyewear and/or clothing while keeping the face and hair the same. This needs Replicate. The options and the exact wording sent to the AI live in `server/src/services/ai/looks.js`, so you can add or rename items there. Outfits come out best on photos that include the shoulders; on a tight face crop the model has little clothing to change.
 - **360° view.** These are three extra AI images (left, back, right) generated in parallel from the front preview, or from the look if glasses or an outfit were added. They are not a 3D model, so details can differ slightly between angles, and the app tells customers this. This feature needs Replicate, because Stability's endpoint cannot change the camera angle.
-- **Recommendations** are rule-based scoring, not machine learning.
+- **Recommendations and taste matching** are weighted counting, not machine learning. Likes count 1, saves 1.5, finished previews 0.5 and passes -0.7, spread over each style's features. The code is in `server/src/services/taste.js`. New accounts start from their hair profile and ratings, so matches get better after about ten swipes.
+- **Reference cuts** are stored as names, descriptions and AI prompts in `server/src/scripts/referenceCuts.js`. The chart photos are not used on the site. They are added with a price of 0, so set real prices in Admin > Hairstyles and upload your own photos of each cut before customers book them.
 - **The two-minute limit is a hard stop, not a promise of speed.** How long a preview takes depends on the provider's load. The admin dashboard shows the real average time once previews start running.
 
 ## Run it on your computer
@@ -77,7 +82,7 @@ cd server
 npm test
 ```
 
-The tests need MongoDB running (the Docker command above is enough). They cover sign-up and login, admin permissions, the catalog, recommendations, reviews, double-booking protection, AI jobs and caching, glasses and outfit looks, upload checks, Stripe webhook signatures, and stock limits.
+The tests need MongoDB running (the Docker command above is enough). They cover sign-up and login, admin permissions, the catalog, recommendations, swiping and taste matching, today's look, reviews, double-booking protection, AI jobs and caching, glasses and outfit looks, upload checks, Stripe webhook signatures, and stock limits.
 
 ## Deploy to production
 
@@ -224,7 +229,11 @@ All routes start with `/api`. "User" means a logged-in customer; "admin" means a
 | `GET /reviews?hairstyle=` or `?stylist=`, `POST /reviews`, `DELETE /reviews/:id` | public, user | Reviews |
 | `GET /ai/status`, `GET /ai/looks` | public | AI availability, and the glasses/shades/outfit options |
 | `POST /ai/jobs`, `GET /ai/jobs/:id`, `GET /ai/jobs` | user | Start and poll jobs. `type` is `preview`, `look` (send `eyewear` and/or `outfit`) or `angles` |
-| `GET /recommendations` | user | Ranked styles |
+| `GET /recommendations` | user | Ranked styles with match percentage and reasons |
+| `GET /discover/deck?limit=` | user | Next cards to swipe |
+| `POST /discover/swipe`, `DELETE /discover/swipe/:hairstyleId` | user | Like, pass or save (`action`), or undo a swipe |
+| `GET /discover/likes`, `POST /discover/reset` | user | Liked styles, or clear all swipes |
+| `GET /discover/today?date=YYYY-MM-DD` | user | Today's look |
 | `GET /products`, `POST /checkout`, `GET /checkout/session/:id`, `GET /checkout/orders/mine` | public, user | Shop |
 | `POST /stripe/webhook` | Stripe | Payment events |
 | `GET /gallery`, `GET /gallery/:id`, `POST /gallery`, `GET /gallery/mine` | public, user | Gallery |
@@ -237,8 +246,8 @@ All routes start with `/api`. "User" means a logged-in customer; "admin" means a
 
 Tested in a development container:
 
-- 16 server integration tests pass against MongoDB 7.
-- A browser test with Playwright covered sign-up, recommendations, a demo-mode preview, adding shades and an outfit, a 360° view of that look, a review, a booking, the cart, the admin dashboard with a photo upload, and the mobile menu.
+- 17 server integration tests pass against MongoDB 7.
+- A browser test with Playwright covered sign-up, swiping (drag, keys, save, undo), recommendations, today's look, a demo-mode preview, adding shades and an outfit, a 360° view of that look, a review, a booking, the cart, the admin dashboard with a photo upload, and the mobile menu.
 - The BullMQ queue was run against a real Redis server.
 - The Replicate and Stability code was run against simulated responses that follow each provider's documented format, including the fallback path.
 - Stripe webhook signature checks were tested with Stripe's own test signature helper.

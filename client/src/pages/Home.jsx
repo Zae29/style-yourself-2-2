@@ -5,8 +5,8 @@ import HeroBanner from "../components/HeroBanner.jsx";
 import StyleCard from "../components/StyleCard.jsx";
 
 const steps = [
-  ["Upload a photo", "A clear front-facing selfie works best."],
-  ["Preview the cut", "See the style on you, matched to your hair texture, then turn it around in the 360° view."],
+  ["Swipe to find your style", "Like or pass on cuts. Your matches and daily look get sharper with every swipe."],
+  ["Preview it on you", "Upload a selfie and see the cut with your hair texture, glasses and outfit, then turn it in 360°."],
   ["Book and show up", "Pick a stylist and a time. Bring your preview to the chair."],
 ];
 

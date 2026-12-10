@@ -132,6 +132,13 @@ export function HairstylesAdmin() {
         <Text label="Price ($)" type="number" step="0.01" min="0" value={v.price} onChange={(price) => set({ price })} />
         <Text label="Minutes" type="number" min="5" value={v.durationMinutes} onChange={(durationMinutes) => set({ durationMinutes })} />
       </div>
+      <div>
+        <label className="label">Daily upkeep</label>
+        <select className="input" value={v.maintenance} onChange={(e) => set({ maintenance: e.target.value })}>
+          {["Low", "Medium", "High"].map((m) => <option key={m}>{m}</option>)}
+        </select>
+        <p className="mt-1 text-xs text-gray-500">Low and Medium styles can be picked for customers' "Today's look".</p>
+      </div>
       <Area label="Description" value={v.description} onChange={(description) => set({ description })} />
       <Area label="AI prompt" value={v.aiPrompt} onChange={(aiPrompt) => set({ aiPrompt })} hint='Short description the AI uses, e.g. "low taper fade with short twists on top". Leave empty to use the name.' />
       <Checks label="Suits hair textures" options={TEXTURES} value={v.suitableTextures} onChange={(suitableTextures) => set({ suitableTextures })} />
@@ -143,10 +150,10 @@ export function HairstylesAdmin() {
     <CatalogEditor
       endpoint="/hairstyles"
       title="Hairstyles"
-      blank={{ name: "", category: "Adults", description: "", aiPrompt: "", priceCents: 0, durationMinutes: 30, imageKey: null, suitableTextures: [], faceShapes: [], stylists: [], active: true }}
+      blank={{ name: "", category: "Adults", description: "", aiPrompt: "", priceCents: 0, durationMinutes: 30, maintenance: "Medium", imageKey: null, suitableTextures: [], faceShapes: [], stylists: [], active: true }}
       toForm={(x) => ({ ...x, price: dollars(x.priceCents), stylists: (x.stylists || []).map(String) })}
       fromForm={({ price, ...x }) => ({ ...x, priceCents: cents(price), durationMinutes: Number(x.durationMinutes) || 30 })}
-      summary={(h) => `${h.category} · ${money(h.priceCents)} · ${h.suitableTextures.join(", ") || "any texture"}`}
+      summary={(h) => `${h.category} · ${money(h.priceCents)} · ${h.maintenance} upkeep · ${h.suitableTextures.join(", ") || "any texture"}`}
       Fields={Fields}
     />
   );

@@ -18,6 +18,7 @@ import aiRoutes from "./routes/ai.js";
 import galleryRoutes from "./routes/gallery.js";
 import recommendationRoutes from "./routes/recommendations.js";
 import adminRoutes from "./routes/admin.js";
+import discoverRoutes from "./routes/discover.js";
 
 export function createApp() {
   const app = express();
@@ -59,6 +60,7 @@ export function createApp() {
   app.use("/api/gallery", galleryRoutes);
   app.use("/api/recommendations", recommendationRoutes);
   app.use("/api/admin", adminRoutes);
+  app.use("/api/discover", discoverRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

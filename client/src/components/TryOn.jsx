@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import api, { assetUrl, errorMessage } from "../lib/api.js";
 import { resizeImage } from "../lib/image.js";
 import { TEXTURES } from "../lib/format.js";
@@ -64,7 +64,10 @@ export default function TryOn({ hairstyle }) {
   const [previewId, setPreviewId] = useState(null);
   const [lookId, setLookId] = useState(null);
   const [lookOptions, setLookOptions] = useState(null);
-  const [choice, setChoice] = useState({ eyewear: null, outfit: null });
+  // Links such as "Try today's look" preselect eyewear and outfit with ?eyewear=&outfit=
+  const [params] = useSearchParams();
+  const [choice, setChoice] = useState({ eyewear: params.get("eyewear") || null, outfit: params.get("outfit") || null });
+  const preset = Boolean(params.get("eyewear") || params.get("outfit"));
   const [anglesId, setAnglesId] = useState(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState(null);
@@ -153,6 +156,7 @@ export default function TryOn({ hairstyle }) {
     <div className="card space-y-5 p-6">
       <div>
         <h3 className="text-lg font-semibold">Try it on</h3>
+        {preset && <p className="mt-1 text-sm font-medium text-brand">Today's look picks are ready in "Complete the look" after your preview.</p>}
         <p className="text-sm text-gray-600">Use a clear, front-facing photo with your hair visible. Photos are deleted from our servers after 24 hours.</p>
       </div>
 

@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { TEXTURES, FACE_SHAPES, CATEGORIES } from "./constants.js";
+import { TEXTURES, FACE_SHAPES, CATEGORIES, MAINTENANCE } from "./constants.js";
 
 const hairstyleSchema = new mongoose.Schema(
   {
@@ -10,6 +10,8 @@ const hairstyleSchema = new mongoose.Schema(
     aiPrompt: { type: String, default: "" },
     priceCents: { type: Number, default: 0, min: 0 },
     durationMinutes: { type: Number, default: 30, min: 5 },
+    // Daily upkeep. Low and Medium styles are used for "Today's look".
+    maintenance: { type: String, enum: MAINTENANCE, default: "Medium" },
     imageKey: { type: String, default: null },
     imageUrl: { type: String, default: null },
     suitableTextures: [{ type: String, enum: TEXTURES }],

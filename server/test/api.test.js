@@ -266,6 +266,72 @@ test("glasses, shades and outfits: options list, validation, look jobs and 360 o
   assert.equal(plain.body.cached, true);
 });
 
+test("discover: swipe deck, learning from swipes, likes, and today's everyday look", async () => {
+  const mk = (body) => request(app).post("/api/hairstyles").set(auth(ctx.admin)).send(body).then((r) => r.body);
+  const coilyLow = await mk({ name: "Coily Low A", category: "Adults", suitableTextures: ["Curly", "Coily"], maintenance: "Low" });
+  const coilyLow2 = await mk({ name: "Coily Low B", category: "Adults", suitableTextures: ["Curly", "Coily"], maintenance: "Low" });
+  const highUpkeep = await mk({ name: "Sculpted Updo", category: "Adults", suitableTextures: ["Curly"], maintenance: "High" });
+  const menCurly = await mk({ name: "Curly Top Fade", category: "Men", suitableTextures: ["Curly"], maintenance: "Medium" });
+  assert.equal(coilyLow.maintenance, "Low");
+
+  const login = await request(app).post("/api/auth/register").send({ name: "Sam Swipe", email: "sam@example.com", password: "password123", hairTexture: "Curly" });
+  const t = login.body.token;
+
+  const anon = await request(app).get("/api/discover/deck");
+  assert.equal(anon.status, 401);
+
+  const deck = await request(app).get("/api/discover/deck").set(auth(t));
+  assert.equal(deck.status, 200);
+  assert.ok(deck.body.cards.length >= 4);
+  assert.ok(deck.body.cards.every((c) => c.match >= 0 && c.match <= 100));
+
+  const bad = await request(app).post("/api/discover/swipe").set(auth(t)).send({ hairstyleId: coilyLow.id, action: "maybe" });
+  assert.equal(bad.status, 400);
+
+  // Teach it: likes Adults low-maintenance, passes on Men's styles.
+  assert.equal((await request(app).post("/api/discover/swipe").set(auth(t)).send({ hairstyleId: coilyLow.id, action: "like" })).status, 201);
+  const saved = await request(app).post("/api/discover/swipe").set(auth(t)).send({ hairstyleId: highUpkeep.id, action: "save" });
+  assert.ok(saved.body.user.favorites.includes(highUpkeep.id));
+  await request(app).post("/api/discover/swipe").set(auth(t)).send({ hairstyleId: menCurly.id, action: "pass" });
+
+  const after = await request(app).get("/api/discover/deck?limit=30").set(auth(t));
+  const ids = after.body.cards.map((c) => c.id);
+  assert.ok(!ids.includes(coilyLow.id) && !ids.includes(menCurly.id) && !ids.includes(highUpkeep.id), "swiped cards leave the deck");
+  assert.equal(after.body.learnedFrom, 3);
+
+  // The unseen sibling of a liked style now ranks above a passed-on kind of style.
+  const recs = await request(app).get("/api/recommendations").set(auth(t));
+  const names = recs.body.recommendations.map((r) => r.name);
+  assert.ok(names.includes("Coily Low B"));
+  assert.ok(!names.includes("Curly Top Fade"), "passed styles are left out");
+  const b = recs.body.recommendations.find((r) => r.name === "Coily Low B");
+  assert.ok(b.reasons.some((r) => /adult styles|low-maintenance/.test(r)), JSON.stringify(b.reasons));
+
+  const likes = await request(app).get("/api/discover/likes").set(auth(t));
+  assert.deepEqual(likes.body.map((l) => l.name).sort(), ["Coily Low A", "Sculpted Updo"]);
+
+  const t1 = await request(app).get("/api/discover/today?date=2026-12-10").set(auth(t));
+  const t2 = await request(app).get("/api/discover/today?date=2026-12-10").set(auth(t));
+  assert.equal(t1.status, 200);
+  assert.equal(t1.body.look.hairstyle.id, t2.body.look.hairstyle.id, "same pick all day");
+  assert.notEqual(t1.body.look.hairstyle.maintenance, "High", "today's look is an everyday style");
+  assert.ok(t1.body.look.outfit.id);
+  assert.ok(t1.body.look.notes.length >= 2);
+
+  const undo = await request(app).delete(`/api/discover/swipe/${menCurly.id}`).set(auth(t));
+  assert.equal(undo.status, 200);
+  const unsave = await request(app).delete(`/api/discover/swipe/${highUpkeep.id}?unsave=1`).set(auth(t));
+  assert.ok(!unsave.body.user.favorites.includes(highUpkeep.id), "undoing a save unsaves it");
+  const reset = await request(app).post("/api/discover/reset").set(auth(t));
+  assert.equal(reset.body.cleared, 1);
+  void coilyLow2;
+
+  // A customer who has tried looks gets their usual eyewear and outfit.
+  const mine = await request(app).get("/api/discover/today").set(auth(ctx.token));
+  assert.equal(mine.body.look.eyewear?.id, "aviator-shades");
+  if (mine.body.look.hairstyle.category !== "Kids") assert.equal(mine.body.look.outfit.id, "denim-jacket");
+});
+
 test("bad uploads are rejected", async () => {
   const r = await request(app).post("/api/ai/jobs").set(auth(ctx.token)).send({ hairstyleId: ctx.style.id, image: "data:image/jpeg;base64,aGVsbG8=" });
   assert.equal(r.status, 400);

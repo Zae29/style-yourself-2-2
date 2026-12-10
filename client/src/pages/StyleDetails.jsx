@@ -41,6 +41,8 @@ export default function StyleDetails() {
               {style.ratingCount > 0 ? <><Stars value={style.ratingAvg} /> {style.ratingAvg} ({style.ratingCount})</> : "No ratings yet"}
               <span>·</span>
               <span>{style.durationMinutes} min</span>
+              <span>·</span>
+              <span>{style.maintenance} upkeep</span>
               {style.priceCents > 0 && <><span>·</span><span className="font-semibold text-gray-900">from {money(style.priceCents)}</span></>}
             </div>
             <p className="mt-4 text-gray-700">{style.description}</p>

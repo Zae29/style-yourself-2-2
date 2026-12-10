@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import Hairstyle from "../models/Hairstyle.js";
 import Stylist from "../models/Stylist.js";
-import { TEXTURES, FACE_SHAPES, CATEGORIES } from "../models/constants.js";
+import { TEXTURES, FACE_SHAPES, CATEGORIES, MAINTENANCE } from "../models/constants.js";
 import { requireAuth, requireAdmin, optionalAuth } from "../middleware/auth.js";
 import { validate, validatePartial } from "../middleware/validate.js";
 import { withImage } from "../utils/serialize.js";
@@ -37,6 +37,7 @@ const schema = z.object({
   aiPrompt: z.string().max(300).default(""),
   priceCents: z.coerce.number().int().min(0).default(0),
   durationMinutes: z.coerce.number().int().min(5).max(600).default(30),
+  maintenance: z.enum(MAINTENANCE).default("Medium"),
   imageKey: z.string().nullable().optional(),
   imageUrl: z.string().url().nullable().optional().or(z.literal("").transform(() => null)),
   suitableTextures: z.array(z.enum(TEXTURES)).default([]),

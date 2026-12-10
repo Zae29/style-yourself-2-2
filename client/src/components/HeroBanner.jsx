@@ -10,10 +10,11 @@ export default function HeroBanner() {
           {TAGLINE}
         </h1>
         <p className="animate-fade-up mx-auto mt-6 max-w-xl text-lg text-gray-300" style={{ animationDelay: "240ms" }}>
-          Upload a photo, preview a cut on yourself with your own hair texture, then book the stylist who does it best.
+          Swipe through cuts to find your match, preview it on your own photo with your hair texture, then book the stylist who does it best.
         </p>
         <div className="animate-fade-up mt-8 flex flex-wrap justify-center gap-3" style={{ animationDelay: "360ms" }}>
-          <Link to="/styles" className="btn bg-white text-black hover:bg-gray-200">Try on a style</Link>
+          <Link to="/discover" className="btn bg-white text-black hover:bg-gray-200">Find your style</Link>
+          <Link to="/styles" className="btn border border-gray-600 text-white hover:border-white">Try on a style</Link>
           <Link to="/stylists" className="btn border border-gray-600 text-white hover:border-white">Book an appointment</Link>
         </div>
       </div>
